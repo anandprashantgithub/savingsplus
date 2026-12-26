@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Savings</title>
-<link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#5f259f">
-<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="claude:search" content="Savings is a mobile spending tracker with a dark purple payments-app look. Enter a description and amount to log an expense, review the history, and open a small savings vault. A simple wallet or piggy bank app.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -57,10 +56,8 @@ li{align-items:center}
 #sure p{margin:8px 0 18px;color:var(--mute)}
 .danger{flex:1;height:48px;border-radius:14px;background:#be123c;font-weight:600}
 #sure .sec{flex:1;margin:0}
-#inst{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:396px;margin:auto;box-shadow:0 10px 40px #000c;z-index:5}
-#inst[hidden]{display:none}
-#inst .row{margin-top:14px}
-#later{padding:0 18px;color:var(--mute)}
+#install[hidden]{display:none}
+#note{color:var(--mute);font-size:13px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -82,6 +79,7 @@ li{align-items:center}
 </main>
 <dialog id="vault"><small>Total saved</small><div class="big saved" id="total"></div><button class="pay" id="close">Close</button></dialog>
 <dialog id="settings"><h2>Settings</h2><ul id="all"></ul>
+<button class="sec" id="install">Install App</button>
 <button class="sec" id="export">Export Transactions</button><div id="note" role="status"></div><button class="sec" id="shut">Close</button></dialog>
 <dialog id="sure"><h2>Delete this transaction?</h2><p id="what"></p><div class="row"><button class="sec" id="no">Cancel</button><button class="danger" id="yes">Delete</button></div></dialog>
 <script>
@@ -163,24 +161,33 @@ $('export').onclick=async()=>{
 addEventListener('storage',()=>{load();render()});
 load();render();
 </script>
-<div class="card" id="inst" hidden><b>Install Savings</b><small id="how">Add it to your home screen for one-tap access.</small>
-<div class="row"><button class="pay" id="go">Install</button><button id="later">Not now</button></div></div>
 <script>
-let prompt_;
-const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
-let seen;try{seen=localStorage.getItem('savings-install')}catch(e){}
-const done=()=>{$('inst').hidden=true;try{localStorage.setItem('savings-install','1')}catch(e){}};
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt_=e});
-if(!standalone&&!seen)setTimeout(()=>$('inst').hidden=false,1200);
-$('go').onclick=async()=>{
-  if(prompt_){prompt_.prompt();await prompt_.userChoice;prompt_=null;done();return}
-  if($('go').textContent==='Got it'){done();return}
-  $('how').textContent=/iphone|ipad|ipod/i.test(navigator.userAgent)?'In Safari, tap Share, then “Add to Home Screen”.':'Open the browser menu (⋮), then tap “Install app” or “Add to Home screen”.';
-  $('go').textContent='Got it';
+// Icons and manifest are built here, so no other files are needed
+const icon=n=>{
+  const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d');
+  const dot=(cx,r,col)=>{x.fillStyle=col;x.beginPath();x.arc(n*cx,n*cx,n*r,0,7);x.fill()};
+  x.fillStyle='#3d1672';x.fillRect(0,0,n,n);dot(.5,.3,'#fff');
+  x.fillStyle='#6c2bd9';x.font='700 '+n*.36+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('₹',n/2,n/2);
+  dot(.72,.08,'#34d399');return c.toDataURL('image/png');
 };
-$('later').onclick=done;
-addEventListener('appinstalled',done);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+const url=location.href.split(/[?#]/)[0];
+const link=(rel,href)=>{const l=document.createElement('link');l.rel=rel;l.href=href;document.head.append(l)};
+link('apple-touch-icon',icon(192));link('icon',icon(192));
+link('manifest','data:application/manifest+json,'+encodeURIComponent(JSON.stringify({
+  name:'Savings',short_name:'Savings',id:url,start_url:url,scope:new URL('./',url).href,display:'standalone',
+  background_color:'#0d0a14',theme_color:'#5f259f',
+  icons:[192,512].map(n=>({src:icon(n),sizes:n+'x'+n,type:'image/png',purpose:'any'}))})));
+
+let prompt_;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt_=e});
+if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)$('install').hidden=true;
+$('install').onclick=async()=>{
+  if(prompt_){prompt_.prompt();await prompt_.userChoice;prompt_=null;return}
+  $('note').textContent=/iphone|ipad|ipod/i.test(navigator.userAgent)?'In Safari, tap Share, then “Add to Home Screen”.':'Open the browser menu (⋮), then tap “Install app” or “Add to Home screen”.';
+};
+addEventListener('appinstalled',()=>$('install').hidden=true);
+// Optional: offline support if sw.js sits next to this file
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
