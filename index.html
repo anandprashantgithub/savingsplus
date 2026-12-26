@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Savings</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#5f259f">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="Savings is a mobile spending tracker with a dark purple payments-app look. Enter a description and amount to log an expense, review the history, and open a small savings vault. A simple wallet or piggy bank app.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0d0a14;--card:#19142400;--card:#191424;--field:#211b30;--line:#2b2440;--purple:#6c2bd9;--soft:#b794ff;--text:#f6f4fb;--mute:#9c95ae;--green:#34d399;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+main{max-width:420px;margin:auto;padding-bottom:24px}
+header{background:linear-gradient(160deg,#5f259f,#3d1672);padding:22px 20px 76px;font-size:18px;font-weight:600;letter-spacing:-.01em;border-radius:0 0 28px 28px}
+.pad{padding:0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;margin-bottom:14px}
+.bal{margin-top:-52px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 12px 30px #0008}
+small{display:block;color:var(--mute);font-size:12px}
+#bal{font-size:38px;font-weight:700;letter-spacing:-.035em;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit;border:0}
+button{cursor:pointer;background:none;transition:transform .1s}
+button:active{transform:scale(.96)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--soft);outline-offset:2px}
+.round{width:48px;height:48px;border-radius:16px;background:#6c2bd933;color:var(--soft);font-size:22px;font-weight:600;flex:none}
+input{display:block;width:100%;background:var(--field);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;font-size:15px}
+input::placeholder{color:var(--mute)}
+.row{display:flex;gap:10px;margin-top:4px}
+.pay{flex:1;background:var(--purple);border-radius:14px;font-weight:600;letter-spacing:.04em;height:52px}
+.mini{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);background:var(--field);color:var(--soft);font-size:20px;font-weight:600;flex:none}
+#msg{color:#fda4af;font-size:13px}
+#msg:not(:empty){margin-top:10px}
+h2{font-size:15px;font-weight:600;margin-bottom:8px}
+ul{list-style:none}
+li{display:flex;justify-content:space-between;gap:12px;padding:14px 0}
+li+li{border-top:1px solid var(--line)}
+li div:first-child{min-width:0;overflow-wrap:anywhere;font-weight:500}
+li div:last-child{text-align:right;flex:none}
+li small{font-weight:400;margin-top:2px}
+li b{font-weight:600;font-variant-numeric:tabular-nums}
+li small.saved{color:var(--green);font-weight:600}
+.saved{color:var(--green)}
+#reset{display:block;margin:6px auto;color:var(--mute);font-size:13px;font-weight:500;padding:12px 20px}
+dialog{margin:auto auto 0;width:100%;max-width:420px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:28px 28px 0 0;padding:28px 20px calc(24px + env(safe-area-inset-bottom,0px));text-align:center}
+dialog::backdrop{background:#000b;backdrop-filter:blur(3px)}
+.big{font-size:44px;font-weight:700;letter-spacing:-.035em;margin:6px 0 22px}
+dialog .pay{width:100%}
+#inst{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:396px;margin:auto;box-shadow:0 10px 40px #000c;z-index:5}
+#inst[hidden]{display:none}
+#inst .row{margin-top:14px}
+#later{padding:0 18px;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<header>Savings</header>
+<div class="pad">
+<section class="card bal">
+<div><small>Balance</small><div id="bal" aria-live="polite"></div></div>
+<button class="round" id="open" aria-label="Open vault">₹</button>
+</section>
+<form class="card" id="form" novalidate>
+<input id="desc" placeholder="Description" aria-label="Description" maxlength="60" autocomplete="off">
+<input id="amt" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="Amount (₹)" aria-label="Amount">
+<div class="row"><button class="pay" type="submit">DEDUCTED</button><button class="mini" type="button" id="heart" aria-label="Rupee">₹</button></div>
+<div id="msg" role="alert"></div>
+</form>
+<section class="card"><h2>History</h2><ul id="list"></ul></section>
+<button id="reset">Reset</button>
+</div>
+</main>
+<dialog id="vault"><small>Total saved</small><div class="big saved" id="total"></div><button class="pay" id="close">Close</button></dialog>
+<script>
+const $=id=>document.getElementById(id), KEY='savings-v1';
+const fresh=()=>({balance:730000,saved:0,tx:[]}); // amounts in paise
+let s=fresh();
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.tx))s=d;else s=fresh()}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){$('msg').textContent='This browser is blocking storage, so changes won’t survive a reload.'}}
+const money=p=>'₹'+(p/100).toLocaleString('en-IN',{maximumFractionDigits:2,minimumFractionDigits:p%100?2:0});
+function render(){
+  $('bal').textContent=money(s.balance);
+  $('total').textContent=money(s.saved);
+  const list=$('list');list.textContent='';
+  if(!s.tx.length){list.innerHTML='<li><small>No transactions yet. Add your first one above.</small></li>';return}
+  for(const t of s.tx){
+    const li=document.createElement('li');
+    li.innerHTML='<div><div></div><small></small></div><div><b></b><br><small></small></div>';
+    const [name,time]=[li.querySelector('div div'),li.querySelector('small')];
+    name.textContent=t.desc;
+    time.textContent=new Date(t.at).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
+    li.querySelector('b').textContent='−'+money(t.amt);
+    const type=li.querySelectorAll('small')[1];
+    type.textContent=t.type;if(t.type==='SAVED')type.className='saved';
+    list.append(li);
+  }
+}
+function add(type){
+  load();
+  const amt=Math.round(parseFloat($('amt').value)*100);
+  $('msg').textContent='';
+  if(!(amt>0)){$('msg').textContent='Enter an amount above ₹0.';return}
+  if(amt>s.balance){$('msg').textContent='That’s more than your balance.';return}
+  s.balance-=amt;
+  if(type==='SAVED')s.saved+=amt;
+  s.tx.unshift({desc:$('desc').value.trim()||'Payment',amt,type,at:Date.now()});
+  $('form').reset();document.activeElement.blur();
+  save();render();
+}
+$('form').onsubmit=e=>{e.preventDefault();add('DEDUCTED')};
+// Enter key must never trigger the small ₹ button: it only submits DEDUCTED
+$('heart').onclick=()=>add('SAVED');
+$('open').onclick=()=>$('vault').showModal();
+$('close').onclick=()=>$('vault').close();
+let armed;
+$('reset').onclick=()=>{
+  const b=$('reset');
+  if(!armed){b.textContent='Tap again to erase everything';armed=setTimeout(()=>{armed=0;b.textContent='Reset'},3000);return}
+  clearTimeout(armed);armed=0;b.textContent='Reset';s=fresh();$('msg').textContent='';save();render();
+};
+addEventListener('storage',()=>{load();render()});
+load();render();
+</script>
+<div class="card" id="inst" hidden><b>Install Savings</b><small id="how">Add it to your home screen for one-tap access.</small>
+<div class="row"><button class="pay" id="go">Install</button><button id="later">Not now</button></div></div>
+<script>
+let prompt_;
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+let seen;try{seen=localStorage.getItem('savings-install')}catch(e){}
+const done=()=>{$('inst').hidden=true;try{localStorage.setItem('savings-install','1')}catch(e){}};
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt_=e});
+if(!standalone&&!seen)setTimeout(()=>$('inst').hidden=false,1200);
+$('go').onclick=async()=>{
+  if(prompt_){prompt_.prompt();await prompt_.userChoice;prompt_=null;done();return}
+  if($('go').textContent==='Got it'){done();return}
+  $('how').textContent=/iphone|ipad|ipod/i.test(navigator.userAgent)?'In Safari, tap Share, then “Add to Home Screen”.':'Open the browser menu (⋮), then tap “Install app” or “Add to Home screen”.';
+  $('go').textContent='Got it';
+};
+$('later').onclick=done;
+addEventListener('appinstalled',done);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
